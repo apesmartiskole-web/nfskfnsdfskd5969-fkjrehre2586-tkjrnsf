@@ -1,0 +1,1214 @@
+<!doctype html>
+<html lang="si">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no"/>
+<title>Archery Arithmetic — Controls Adjusted</title>
+<style>
+:root{ --ui-shadow: 0 8px 24px rgba(0,0,0,.25); --accent:#4caf50; --glass: rgba(255,255,255,.06); }
+html,body{ height:100%; margin:0; padding:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Comic Sans MS", sans-serif; background:#0b1220; color:#fff; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+#gameCanvas{ display:block; width:100vw; height:100vh; touch-action:none; background: transparent; }
+
+/* HUD & UI */
+.ui{ position:absolute; top:10px; left:10px; z-index:12; padding:8px 12px; background: rgba(0,0,0,.35); border-radius:10px; box-shadow:var(--ui-shadow); font-size:18px; text-shadow:1px 1px 3px rgba(0,0,0,.8);}
+#hint{ position:absolute; top:10px; right:112px; z-index:11; color:#ffffffcc; font-size:14px;}
+#questionDisplay{ position:absolute; bottom:10px; left:0; right:0; text-align:center; z-index:11; padding:12px 14px; font-size: clamp(22px, 3.6vw, 34px); background: linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,0)); font-weight:800; }
+
+/* progress bar vertical */
+#progressBarContainer{ position:absolute; top:0; right:0; width:18px; height:100%; background:rgba(255,255,255,.18); z-index:10; }
+#progressBar{ width:100%; height:100%; transform-origin:top; transition: transform .12s linear; background: linear-gradient(180deg,#21c064,#0e7c3c); }
+
+/* Panels */
+.panel{ position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); display:none; z-index:30; background:rgba(255,255,255,.95); color:#111; padding:20px; border-radius:14px; box-shadow:var(--ui-shadow); min-width:min(92vw,560px); }
+.panel.show{ display:flex; flex-direction:column; gap:12px; align-items:center; }
+.btn{ border:none; padding:10px 16px; border-radius:12px; background:var(--accent); color:#fff; cursor:pointer; font-size:18px; box-shadow:var(--ui-shadow); }
+.btn.secondary{ background:#3b82f6; }
+.btn.ghost{ background:#6b7280; }
+
+/* Power-up HUD at top-left near bow */
+#powerupHUD{ position:absolute; left:10px; top:64px; z-index:12; display:flex; flex-direction:column; gap:8px; background:rgba(0,0,0,.25); padding:8px; border-radius:10px; min-width:140px; box-shadow:var(--ui-shadow); font-size:14px; }
+.pu-row{ display:flex; align-items:center; gap:8px; color:#fff; }
+.pu-badge{ width:28px; height:28px; border-radius:8px; display:grid; place-items:center; font-weight:900; color:#0f1530; background:#fff8; box-shadow:0 3px 8px rgba(0,0,0,.2); }
+.pu-name{ min-width:72px; opacity:.95; }
+.pu-bar{ flex:1; height:6px; background:rgba(255,255,255,.12); border-radius:6px; overflow:hidden; }
+.pu-fill{ height:100%; width:0%; background:linear-gradient(90deg,#9be15d,#00e3ae); transition:width .08s linear; }
+
+/* small elements */
+/* align viewBoardBtn top with the others (musicToggle & pauseToggle) */
+#musicToggle, #pauseToggle, #viewBoardBtn{ position:absolute; top:10px; background:rgba(0,0,0,.4); color:#fff; padding:6px 10px; border-radius:10px; cursor:pointer; z-index:12; font-size:14px; display:inline-flex; align-items:center; justify-content:center; }
+#musicToggle{ right:60px; } 
+#viewBoardBtn{ right:106px; } /* moved to same top as others */
+#pauseToggle{ right:18px; }
+
+/* Aim controls: no inline left/top; position calculated in JS relative to bow (left side) */
+#aimControls{ position:absolute; z-index:25; display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:auto; }
+.aim-btn{ width:46px; height:46px; border-radius:10px; background: rgba(255,255,255,0.06); color:#fff; border:1px solid rgba(255,255,255,0.06); display:grid; place-items:center; font-weight:800; font-size:18px; box-shadow:0 6px 18px rgba(0,0,0,.35); user-select:none; touch-action:none; }
+.aim-btn:active{ transform: translateY(1px); box-shadow:0 3px 8px rgba(0,0,0,.3); }
+
+/* feedback popup */
+#feedbackPopup{ position:fixed; left:50%; top:18vh; transform:translateX(-50%) translateY(-6px); z-index:999; padding:12px 18px; border-radius:10px; font-weight:900; font-size:20px; display:none; box-shadow:0 20px 40px rgba(2,6,23,0.6); color:#fff; }
+#feedbackPopup.show{ display:block; animation:popupAnim .36s ease-out; }
+@keyframes popupAnim{ from{ transform:translateX(-50%) translateY(-20px) scale(.96); opacity:0 } to{ transform:translateX(-50%) translateY(0) scale(1); opacity:1 } }
+
+/* Loading screen */
+#loadingScreen{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:200; background: linear-gradient(180deg,#0b1220,#071426); flex-direction:column; gap:12px; color:#fff; text-align:center; }
+#loadingProgress{ width:min(560px,80vw); height:18px; background:rgba(255,255,255,.14); border-radius:10px; overflow:hidden; }
+#loadingProgressBar{ width:0%; height:100%; background:#4caf50; transition:width .2s; }
+
+/* Pause overlay */
+#pausedOverlay{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:150; background:rgba(0,0,0,.55); color:#fff; font-size:32px; font-weight:800; }
+#pausedOverlay.show{ display:flex; }
+
+#orientationWarning{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:250; background:rgba(0,0,0,.85); color:#fff; padding:18px; font-size:20px; text-align:center; border-radius:10px; }
+
+#boardModal{ position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:220; background:rgba(0,0,0,.55); }
+.boardwrap{ background:#fff; color:#111; padding:14px; border-radius:12px; width:min(92vw,640px); max-height:70vh; overflow:auto; box-shadow:var(--ui-shadow); }
+
+/* small responsive niceties */
+@media (max-width:720px){
+  .ui{ font-size:16px; padding:7px 10px; }
+  #powerupHUD{ left:8px; top:58px; min-width:120px; }
+  .aim-btn{ width:40px; height:40px; font-size:16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loadingScreen">
+  <h1 style="margin:0;font-size:clamp(28px,6vw,48px);font-weight:900">ARCHERY MATHS</h1>
+  <div id="loadingProgress"><div id="loadingProgressBar"></div></div>
+  <button id="startButton" class="btn" style="margin-top:8px">Start</button>
+</div>
+
+<!-- HUD -->
+<div class="ui" id="scoreBoard">Score : 0 | Lives : 5 | Arrow: ∞ | High : 0</div>
+
+<!-- Power-up HUD (top-left near bow) -->
+<div id="powerupHUD" aria-label="Active power-ups">
+  <div class="pu-row" id="pu-multi" style="display:none">
+    <div class="pu-badge" style="background:#2dd4bf">M</div>
+    <div class="pu-name">Multi-shot</div>
+    <div class="pu-bar"><div class="pu-fill" style="width:0%"></div></div>
+  </div>
+  <div class="pu-row" id="pu-slow" style="display:none">
+    <div class="pu-badge" style="background:#38bdf8">S</div>
+    <div class="pu-name">Slow-time</div>
+    <div class="pu-bar"><div class="pu-fill" style="width:0%"></div></div>
+  </div>
+  <div class="pu-row" id="pu-x2" style="display:none">
+    <div class="pu-badge" style="background:#f59e0b">×2</div>
+    <div class="pu-name">Double</div>
+    <div class="pu-bar"><div class="pu-fill" style="width:0%"></div></div>
+  </div>
+  <div class="pu-row" id="pu-shield" style="display:flex">
+    <div class="pu-badge" style="background:#c084fc">♥</div>
+    <div class="pu-name">Shield</div>
+    <div class="pu-bar"><div class="pu-fill" style="width:0%"></div></div>
+    <div id="pu-shield-count" style="margin-left:8px;font-weight:900">0</div>
+  </div>
+</div>
+
+<div id="musicToggle" title="Toggle music">🔊</div>
+<div id="viewBoardBtn" title="View Leaderboard">🏅</div>
+<div id="pauseToggle" title="Pause/Resume">⏸️</div>
+<div id="hint">Drag from the bow to aim → release to shoot (or use the right-side buttons)</div>
+<div id="questionDisplay">Solve: 2 + 3 = ?</div>
+<div id="progressBarContainer"><div id="progressBar"></div></div>
+
+<!-- Level select -->
+<div class="panel" id="levelSelect">
+  <h2>Select Difficulty Level</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+    <button class="btn" data-level="1">Level 1 <div style="font-size:14px;opacity:.8">1 to 5 — +,×</div></button>
+    <button class="btn" data-level="2">Level 2 <div style="font-size:14px;opacity:.8">1 to 5 — +,-,×</div></button>
+    <button class="btn" data-level="3">Level 3 <div style="font-size:14px;opacity:.8">5 to 10 — +,-,×</div></button>
+    <button class="btn" data-level="4">Level 4 <div style="font-size:14px;opacity:.8">5 to 12 — +,-,×</div></button>
+    <button class="btn" data-level="5">Level 5 <div style="font-size:14px;opacity:.8">5 to 12 — ALL</div></button>
+  </div>
+  <div style="margin-top:10px"><button id="openBoardFromLevels" class="btn ghost">View Leaderboard</button></div>
+</div>
+
+<!-- Restart panel -->
+<div class="panel" id="restartScreen">
+  <h2>Game Over</h2>
+  <p>Your Score: <span id="finalScore">0</span></p>
+  <div id="leaderboard"></div>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <button id="btnRestart" class="btn">Restart</button>
+    <button id="btnLevels" class="btn secondary">Change Level</button>
+    <button id="openBoardFromOver" class="btn ghost">Full Leaderboard</button>
+  </div>
+</div>
+
+<!-- Name prompt -->
+<div class="panel" id="namePrompt">
+  <h2>New High Score! 🎉</h2>
+  <div class="desc">You made the Top 10 leaderboard. Enter your name:</div>
+  <input id="playerNameInput" type="text" maxlength="24" placeholder="Your name (e.g., Alex)" style="padding:8px;border-radius:8px;border:1px solid #ddd;width:100%"/>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <button id="saveNameBtn" class="btn">Save</button>
+    <button id="skipNameBtn" class="btn ghost">Skip</button>
+  </div>
+</div>
+
+<!-- Board Modal -->
+<div id="boardModal">
+  <div class="boardwrap">
+    <h2 style="margin:6px 0 8px">🏆 Leaderboard (Top 10)</h2>
+    <table style="width:100%;border-collapse:collapse;">
+      <thead style="background:#f7f7f7"><tr><th style="padding:8px;text-align:left">Rank</th><th style="padding:8px;text-align:left">Name</th><th style="padding:8px;width:110px">Score</th><th style="padding:8px;width:180px">Date</th></tr></thead>
+      <tbody id="boardTableBody"></tbody>
+    </table>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="closeBoardBtn" class="btn">Close</button><button id="resetBoardBtn" class="btn ghost" title="Clear all scores on this device">Clear</button></div>
+  </div>
+</div>
+
+<div id="pausedOverlay"><div class="inner">Paused</div></div>
+<div id="orientationWarning">Please rotate your device to <b>landscape</b> to play.</div>
+
+<!-- Aim controls (3 small buttons) — script will position them to the LEFT of bow string, 20px gap -->
+<div id="aimControls">
+  <div id="aimUp" class="aim-btn" title="Aim Up">▲</div>
+  <div id="aimShoot" class="aim-btn" title="Shoot">•</div>
+  <div id="aimDown" class="aim-btn" title="Aim Down">▼</div>
+</div>
+
+<!-- Feedback popup -->
+<div id="feedbackPopup" role="status" aria-live="polite"></div>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- Audio (CDN may 403 when opened locally — not critical) -->
+<audio id="hitSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_73e8e1e1e2.mp3?filename=success-1-6297.mp3"></audio>
+<audio id="missSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_241b813a79.mp3?filename=error-1-10847.mp3"></audio>
+<audio id="ricochetSound" src="https://cdn.pixabay.com/download/audio/2021/08/04/audio_2c83c7b5f3.mp3?filename=whoosh-6316.mp3"></audio>
+<audio id="shootSound" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_923a48eb2.mp3?filename=quick-jump-1-6462.mp3"></audio>
+<audio id="bgMusic" src="https://cdn.pixabay.com/download/audio/2023/03/09/audio_93cb0f64bb.mp3?filename=arcade-fantasy-game-loop-141064.mp3" loop></audio>
+
+
+<!-- Inbuilt WebAudio SFX engine (injected) -->
+<script>
+// ----------------------------
+// Simple inbuilt sound engine (Web Audio) - enhanced for more SFX
+// ----------------------------
+(function(){
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let ctx = null;
+  function ensureCtx(){
+    if (!ctx) ctx = new AudioCtx();
+    return ctx;
+  }
+
+  function unlockAudio() {
+    const c = ensureCtx();
+    if (c.state === 'suspended') {
+      const b = () => c.resume().then(()=>{
+        window.removeEventListener('touchstart', b);
+        window.removeEventListener('mousedown', b);
+      });
+      window.addEventListener('touchstart', b, {passive:true});
+      window.addEventListener('mousedown', b, {passive:true});
+    }
+  }
+  unlockAudio();
+
+  function applyEnvelope(g, now, attack=0.005, decay=0.05, sustain=0.0, release=0.1, peak=1, endAt=null){
+    try{
+      g.cancelScheduledValues(now);
+    }catch(e){}
+    try{
+      g.setValueAtTime(0.0001, now);
+      g.linearRampToValueAtTime(peak, now + attack);
+      g.linearRampToValueAtTime(sustain * peak, now + attack + decay);
+      if (endAt){
+        g.linearRampToValueAtTime(0.0001, endAt + release);
+      }
+    }catch(e){}
+  }
+
+  function playNoise(duration=0.12, volume=0.6){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const bufferSize = Math.floor(c.sampleRate * duration);
+    const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
+    const data = buffer.getChannelData(0);
+    for(let i=0;i<bufferSize;i++) data[i] = (Math.random()*2 -1) * (1 - i/bufferSize);
+    const src = c.createBufferSource();
+    src.buffer = buffer;
+    const g = c.createGain();
+    g.gain.value = volume;
+    src.connect(g).connect(c.destination);
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
+  // basic SFX (existing)
+  function playShoot(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(950, now);
+    const g = c.createGain();
+    g.gain.value = 0.0001;
+    applyEnvelope(g.gain, now, 0.002, 0.08, 0.0, 0.12, 0.9, now + 0.08);
+    o.connect(g).connect(c.destination);
+    o.start(now);
+    o.stop(now + 0.18);
+    setTimeout(()=>playNoise(0.03, 0.18), 0);
+  }
+
+  function playPop(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(600, now);
+    o.frequency.exponentialRampToValueAtTime(180, now + 0.12);
+    const g = c.createGain();
+    g.gain.value = 0.0001;
+    applyEnvelope(g.gain, now, 0.001, 0.04, 0.0, 0.08, 0.8, now + 0.12);
+    o.connect(g).connect(c.destination);
+    o.start(now);
+    o.stop(now + 0.2);
+    setTimeout(()=>playNoise(0.06, 0.12), 0);
+  }
+
+  function playBounce(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(220, now);
+    o.frequency.exponentialRampToValueAtTime(80, now + 0.18);
+    const g = c.createGain();
+    g.gain.value = 0.0001;
+    applyEnvelope(g.gain, now, 0.003, 0.06, 0.0, 0.14, 0.9, now + 0.16);
+    o.connect(g).connect(c.destination);
+    o.start(now);
+    o.stop(now + 0.35);
+  }
+
+  function playWin(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const freqs = [880, 1100, 1320];
+    freqs.forEach((f, i)=>{
+      const o = c.createOscillator();
+      o.type = 'sine';
+      const t = now + i*0.12;
+      o.frequency.setValueAtTime(f, t);
+      const g = c.createGain();
+      applyEnvelope(g.gain, t, 0.01, 0.05, 0.0, 0.18, 0.6, t + 0.12);
+      o.connect(g).connect(c.destination);
+      o.start(t);
+      o.stop(t + 0.36);
+    });
+  }
+
+  // NEW SFX: correct answer (brighter chime)
+  function playCorrect(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    // two-tone chime
+    const freqs = [660, 880];
+    freqs.forEach((f, i)=>{
+      const o = c.createOscillator();
+      o.type = 'triangle';
+      const t = now + i*0.06;
+      o.frequency.setValueAtTime(f, t);
+      const g = c.createGain();
+      applyEnvelope(g.gain, t, 0.002, 0.06, 0.0, 0.12, 0.7, t + 0.08);
+      o.connect(g).connect(c.destination);
+      o.start(t);
+      o.stop(t + 0.28);
+    });
+    setTimeout(()=>playNoise(0.05, 0.08), 0);
+  }
+
+  // NEW SFX: wrong answer (low buzzer)
+  function playWrong(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'square';
+    o.frequency.setValueAtTime(180, now);
+    o.frequency.exponentialRampToValueAtTime(90, now + 0.18);
+    const g = c.createGain();
+    applyEnvelope(g.gain, now, 0.002, 0.05, 0.0, 0.12, 0.9, now + 0.14);
+    o.connect(g).connect(c.destination);
+    o.start(now);
+    o.stop(now + 0.3);
+    setTimeout(()=>playNoise(0.06, 0.08), 10);
+  }
+
+  // NEW SFX: powerup collect (sparkly)
+  function playPowerup(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const freqs = [900, 1200, 1500];
+    freqs.forEach((f, i)=>{
+      const o = c.createOscillator();
+      o.type = 'sine';
+      const t = now + i*0.04;
+      o.frequency.setValueAtTime(f, t);
+      const g = c.createGain();
+      applyEnvelope(g.gain, t, 0.001, 0.05, 0.0, 0.12, 0.5, t + 0.06);
+      o.connect(g).connect(c.destination);
+      o.start(t);
+      o.stop(t + 0.22);
+    });
+    setTimeout(()=>playNoise(0.04, 0.06), 0);
+  }
+
+  // NEW SFX: game over (descending minor thud sequence)
+  function playGameOver(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const freqs = [220, 180, 120];
+    freqs.forEach((f, i)=>{
+      const o = c.createOscillator();
+      o.type = 'sine';
+      const t = now + i*0.12;
+      o.frequency.setValueAtTime(f, t);
+      const g = c.createGain();
+      applyEnvelope(g.gain, t, 0.01, 0.06, 0.0, 0.18, 0.7, t + 0.1);
+      o.connect(g).connect(c.destination);
+      o.start(t);
+      o.stop(t + 0.4);
+    });
+    setTimeout(()=>playNoise(0.12, 0.08), 0);
+  }
+
+  // NEW SFX: UI/button click (short click)
+  function playClick(){
+    const c = ensureCtx();
+    const now = c.currentTime;
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(1200, now);
+    const g = c.createGain();
+    applyEnvelope(g.gain, now, 0.001, 0.02, 0.0, 0.06, 0.5, now + 0.02);
+    o.connect(g).connect(c.destination);
+    o.start(now);
+    o.stop(now + 0.08);
+  }
+
+  // expose API
+  window.__ArcherySFX = {
+    playShoot, playPop, playBounce, playWin,
+    playCorrect, playWrong, playPowerup, playGameOver, playClick,
+    unlockAudio
+  };
+})(); 
+</script>
+<!-- End injected SFX engine -->
+
+<!-- End injected SFX engine -->
+<script>
+/* Full production-ready script with requested UI changes:
+   - aimControls positioned LEFT of bow string at ~20px gap and vertically centered on bow
+   - leaderboard (viewBoardBtn) aligned top with music/pause and opens leader modal on click
+*/
+document.addEventListener('DOMContentLoaded', () => {
+
+  // ---- Utilities & Canvas setup ----
+  const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
+  const W = () => window.innerWidth, H = () => window.innerHeight;
+
+  const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || Math.min(W(),H()) < 720;
+  const BALLOON_SCALE = isMobile ? 0.85 : 1.0;
+
+  // ---- Game state ----
+  let level = 1, score = 0, lives = 5, arrowsLeft = Infinity;
+  const MAX_LIVES = 5;
+  const LB_KEY = 'archery_maths_full_leaderboard_v1';
+  const MAX_LB = 10;
+  let high = +localStorage.getItem('archery_maths_high') || 0;
+  function loadFullLeaderboard(){ try { return JSON.parse(localStorage.getItem(LB_KEY) || '[]'); } catch { return []; } }
+  function saveFullLeaderboard(d){ localStorage.setItem(LB_KEY, JSON.stringify(d)); }
+  let fullLeaderboard = loadFullLeaderboard();
+
+  // DOM refs
+  const scoreBoard = document.getElementById('scoreBoard'), qDisplay = document.getElementById('questionDisplay');
+  const progressBar = document.getElementById('progressBar');
+  const hitSound = document.getElementById('hitSound'), missSound = document.getElementById('missSound'), ricochetSound = document.getElementById('ricochetSound'), shootSound = document.getElementById('shootSound'), bgMusic = document.getElementById('bgMusic');
+  const musicToggle = document.getElementById('musicToggle'), pauseToggle = document.getElementById('pauseToggle'), viewBoardBtn = document.getElementById('viewBoardBtn');
+  const levelSelect = document.getElementById('levelSelect'), restartScreen = document.getElementById('restartScreen');
+  const namePrompt = document.getElementById('namePrompt'), playerNameInput = document.getElementById('playerNameInput');
+  const saveNameBtn = document.getElementById('saveNameBtn'), skipNameBtn = document.getElementById('skipNameBtn');
+  const boardModal = document.getElementById('boardModal'), boardTableBody = document.getElementById('boardTableBody');
+  const loadingScreen = document.getElementById('loadingScreen'), loadingProgressBar = document.getElementById('loadingProgressBar');
+  const pausedOverlay = document.getElementById('pausedOverlay'), orientationWarning = document.getElementById('orientationWarning');
+  const finalScoreEl = document.getElementById('finalScore'), leaderboardEl = document.getElementById('leaderboard');
+  const feedbackPopup = document.getElementById('feedbackPopup');
+
+  // power-up HUD nodes
+  const puMulti = document.getElementById('pu-multi'), puSlow = document.getElementById('pu-slow'), puX2 = document.getElementById('pu-x2');
+  const puShield = document.getElementById('pu-shield'), puShieldCount = document.getElementById('pu-shield-count');
+
+  // aim controls DOM
+  const aimControls = document.getElementById('aimControls'), aimUp = document.getElementById('aimUp'), aimDown = document.getElementById('aimDown'), aimShoot = document.getElementById('aimShoot');
+
+  // Durations & levels
+  const levelTimers = {1:40000,2:37000,3:34000,4:31000,5:28000};
+  const arrowsPerLevel = {1:8,2:7,3:6,4:6,5:5};
+  let roundTime = levelTimers[level], roundStart = performance.now(), roundElapsed = 0, roundActive = false;
+
+  const world = { arrows:[], targets:[], powerups:[], particles:[], state:'menu', roundCount:0 };
+
+  // balloon visuals
+  const balloonColors = ['#ff6384','#36a2eb','#ffce56','#4bc0c0','#9966ff','#ffa600','#00d4ff','#b5ff7d'];
+
+  // helpers
+  const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+  const dist = (ax,ay,bx,by) => Math.hypot(ax-bx, ay-by);
+  const lerp = (a,b,t) => a + (b-a)*t;
+  const nowMs = () => performance.now();
+
+  // Aim state
+  let aimAngle = 0; // 0 = right, positive = downwards, negative = upwards
+  const AIM_STEP = 0.08; // radians per tap/step
+  let aimInterval = null;
+  let showTrajectory = false; // show trajectory when buttons used
+
+  // Bow
+  const bow = {
+    x: () => Math.round(W()*0.09),
+    y: () => Math.round(H()*0.6),
+    radius: () => Math.max(60, Math.min(110, Math.floor(Math.min(W(),H()) * 0.11))),
+    pulling:false, pullStart:{x:0,y:0}, pullPos:{x:0,y:0}, _smoothed:{x:0,y:0}
+  };
+
+  let currentQ = { text:'', answer:0, options:[] };
+
+  // Powerups definitions
+  const POWER_TYPES = ['M','S','D','H','L','B'];
+  const POWER_COLORS = { 'M':'#ff8c42','S':'#7dd3fc','D':'#ffd700','H':'#c084fc','L':'#4ade80','B':'#ff66ff' };
+  const POWER_LABEL = { 'M':'M','S':'S','D':'×2','H':'♥','L':'❤','B':'★' };
+  const POWER_NAMES = { 'M':'Multi-shot','S':'Slow-time','D':'Double','H':'Shield','L':'Life','B':'Bonus' };
+
+  // active power states
+  let active = { multiUntil:0, slowUntil:0, doubleUntil:0, shield:0 };
+
+  // scoreboard update
+  let prevScore = score, prevLives = lives, prevArrows = arrowsLeft;
+  function bumpScore(){ scoreBoard.classList.add('bump'); setTimeout(()=>scoreBoard.classList.remove('bump'),160); }
+  function updateScoreboard(){
+    scoreBoard.textContent = `⭐ : ${score}  |  ❤️ : ${lives}  |  🏹 : ${arrowsLeft===Infinity ? '∞' : arrowsLeft}  |  🏆 : ${Math.max(high, score)}`;
+    if(score !== prevScore || lives !== prevLives || arrowsLeft !== prevArrows) bumpScore();
+    prevScore = score; prevLives = lives; prevArrows = arrowsLeft;
+  }
+
+  function setQuestionText(){ qDisplay.textContent = `Solve: ${currentQ.text}`; }
+
+  // show feedback popup (text, backgroundColor)
+  let fbTimeout = null;
+  function showFeedback(text, bg='#111'){
+    clearTimeout(fbTimeout);
+    feedbackPopup.textContent = text;
+    feedbackPopup.style.background = bg;
+    feedbackPopup.classList.add('show');
+    fbTimeout = setTimeout(()=>{ feedbackPopup.classList.remove('show'); }, 900);
+  }
+
+  // Question generator
+  function generateQuestion(lvl){
+    const opsByLevel = [ ['+','×'], ['+','-','×'], ['+','-','×'], ['+','-','×'], ['+','-','×','÷'] ];
+    // Per-level inclusive ranges (min..max) for random numbers
+    const mins = [1, 1, 5, 5, 5];
+    const maxs = [5, 5, 10, 12, 12];
+    const min = mins[lvl-1];
+    const max = maxs[lvl-1];
+    const ops = opsByLevel[lvl-1];
+    const op = ops[Math.floor(Math.random()*ops.length)];
+    function rand(lo, hi){ return Math.floor(Math.random()*(hi - lo + 1)) + lo; }
+    let a = rand(min, max);
+    let b = rand(min, max);
+    let ans = 0, text = '';
+    if(op === '+'){ ans = a + b; text = `${a} + ${b} = ?`; }
+    else if(op === '-'){ if(b > a) [a,b] = [b,a]; ans = a - b; text = `${a} - ${b} = ?`; }
+    else if(op === '×'){ a = rand(min, max); b = rand(min, max); ans = a * b; text = `${a} × ${b} = ?`; }
+    else if(op === '÷'){
+      // ensure integer division: pick divisor b (non-zero), pick quotient ans, compute dividend a = ans * b
+      b = rand(Math.max(1, min), max);
+      ans = rand(min, max);
+      a = ans * b;
+      text = `${a} ÷ ${b} = ?`;
+    }
+    const opts = new Set([ans]);
+    while(opts.size < 4){
+      const delta = Math.max(1, Math.floor(Math.random()*(lvl<3 ? 5 : 12)));
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      opts.add(ans + sign*delta);
+    }
+    const options = Array.from(opts);
+    for(let i = options.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [options[i], options[j]] = [options[j], options[i]]; }
+    return { text, answer: ans, options };
+  }
+
+  // Create balloon helper
+  function makeBalloon(x,y,r,color,value){
+    const baseSpeed = 3 + Math.random()*2;
+    const angle = Math.random()*Math.PI*2;
+    const vx = Math.cos(angle) * baseSpeed;
+    const vy = Math.sin(angle) * baseSpeed;
+    const swayAmpX = 18 + Math.random()*22;
+    const swayAmpY = 10 + Math.random()*16;
+    const swayFreqX = 0.6 + Math.random()*0.7;
+    const swayFreqY = 0.6 + Math.random()*0.7;
+    const phase = Math.random()*Math.PI*2;
+    return { x,y,r,vx,vy,swayAmpX,swayAmpY,swayFreqX,swayFreqY,phase,color,value,alive:true, isPowerup: false };
+  }
+
+  // Spawn targets
+  function spawnTargets(){
+    world.targets.length = 0;
+    world.powerups.length = 0;
+    arrowsLeft = arrowsPerLevel[level];
+    const count = 4;
+    const topBound = H() * 0.12;
+    const bottomBound = H() * 0.72;
+    const leftBound = 0, rightBound = W();
+
+    for(let i=0;i<count;i++){
+      const baseR = Math.max(34, Math.min(60, Math.floor(Math.min(W(),H()) * 0.05)));
+      const r = Math.floor(baseR * BALLOON_SCALE);
+      const y = lerp(topBound + r, bottomBound - r, Math.random());
+      const x = lerp(leftBound + r + 220, rightBound - r - 10, Math.random());
+      const color = balloonColors[Math.floor(Math.random()*balloonColors.length)];
+      world.targets.push(makeBalloon(x,y,r,color,currentQ.options[i]));
+    }
+
+    // spawn powerups and sometimes bonus balloons
+    const spawnCount = (Math.random() < 0.6) ? 1 : 0;
+    for(let i=0;i<spawnCount;i++) spawnPowerup();
+
+    // sometimes add a bonus balloon among targets
+    if(Math.random() < 0.12){
+      const baseR = Math.max(34, Math.min(60, Math.floor(Math.min(W(),H()) * 0.05)));
+      const r = Math.floor(baseR * BALLOON_SCALE);
+      const y = lerp(topBound + r, bottomBound - r, Math.random());
+      const x = lerp(leftBound + r + 260, rightBound - r - 24, Math.random());
+      const b = makeBalloon(x,y,r, POWER_COLORS['B'], 'B');
+      b.isPowerup = true; b.label = POWER_LABEL['B'];
+      world.powerups.push(b);
+    }
+
+    separateOverlaps(world.targets);
+    roundActive = true;
+  }
+
+  // spawn a single powerup balloon
+  function spawnPowerup(){
+    const choices = ['M','S','D','H','L'];
+    if(Math.random() < 0.12) choices.push('B');
+    const t = choices[Math.floor(Math.random()*choices.length)];
+    const topBound = H() * 0.12;
+    const bottomBound = H() * 0.72;
+    const leftBound = 0, rightBound = W();
+    const baseR = Math.max(34, Math.min(60, Math.floor(Math.min(W(),H()) * 0.05)));
+    const r = Math.floor(baseR * BALLOON_SCALE);
+    const y = lerp(topBound + r, bottomBound - r, Math.random());
+    const x = lerp(leftBound + r + 260, rightBound - r - 24, Math.random());
+    const pu = makeBalloon(x,y,r,POWER_COLORS[t], t);
+    pu.isPowerup = true;
+    pu.label = POWER_LABEL[t];
+    world.powerups.push(pu);
+    separateOverlaps([...world.targets, ...world.powerups]);
+  }
+
+  // Arrows & shooting (multi-shot support)
+  function shootSingle(powerVec, angleOffset=0, speedMul=1){
+    const baseX = bow.x(), baseY = bow.y();
+    const speedScale = 6.0 * (1 + level*0.08) * speedMul;
+    const cos = Math.cos(angleOffset), sin = Math.sin(angleOffset);
+    const vx = (powerVec.x * cos - powerVec.y * sin) * speedScale;
+    const vy = (powerVec.x * sin + powerVec.y * cos) * speedScale;
+    const len = Math.max(40, Math.min(120, bow.radius() * 1.1));
+    world.arrows.push({ x: baseX, y: baseY, vx, vy, len, angle: Math.atan2(vy, vx), alive:true, bounces:1 });
+    ((window.__ArcherySFX && window.__ArcherySFX.playShoot) ? window.__ArcherySFX.playShoot() : ((window.__ArcherySFX && window.__ArcherySFX.playShoot) ? window.__ArcherySFX.playShoot() : safePlay(shootSound)));
+    tryStartMusic();
+  }
+
+  function fire(powerVec){
+    if(!roundActive) return;
+    if(arrowsLeft <= 0) return;
+
+    if(active.multiUntil > nowMs()){
+      arrowsLeft--;
+      shootSingle(powerVec, 0);
+      shootSingle(powerVec, 0.12, 0.98);
+      shootSingle(powerVec, -0.12, 0.98);
+    } else {
+      arrowsLeft--;
+      shootSingle(powerVec, 0);
+    }
+    updateScoreboard();
+showTrajectory = false;
+clearAimInterval();
+// reset bow visual to resting position
+bow.pulling = false;
+bow.pullPos = { x: bow.x(), y: bow.y() };
+bow._smoothed = { x: bow.x(), y: bow.y() };
+// reset resting aim to horizontal (prevents the idle arrow rotating downwards)
+aimAngle = 0;
+
+  }
+
+  // shoot by angle (for the middle aim button)
+  function shootFromAngle(angle, powerRatio=1.0){
+    if(!roundActive) return;
+    if(arrowsLeft <= 0) return;
+    const pullMag = Math.max(40, Math.min(120, bow.radius() * 0.95)) * (1.0 * powerRatio);
+    const powerVec = { x: Math.cos(angle) * pullMag, y: Math.sin(angle) * pullMag };
+    fire(powerVec);
+  }
+
+  function spawnBurst(x,y){
+    for(let i=0;i<12;i++){
+      const a = Math.random()*Math.PI*2;
+      const s = 15 + Math.random()*40;
+      world.particles.push({ x, y, vx: Math.cos(a)*s, vy: Math.sin(a)*s, life:1 });
+    }
+  }
+
+  function startRound(){
+    currentQ = generateQuestion(level);
+    setQuestionText();
+    spawnTargets();
+    roundTime = levelTimers[level];
+    roundStart = performance.now();
+    roundElapsed = 0;
+    world.roundCount++;
+  }
+  function nextRound(){ startRound(); }
+
+  function endRoundDueTo(reason){
+    if(!roundActive) return;
+    roundActive = false;
+    if(reason === 'timeout' || reason === 'out_of_arrows') loseLife();
+    nextRound();
+  }
+
+  // Controls: pointer events for mobile & desktop
+  let pointerId = null;
+  canvas.addEventListener('pointerdown', e => {
+    // if paused: any pointerdown resumes (user asked for resume anywhere)
+    if(world.state === 'paused'){ setPaused(false); return; }
+
+    if(world.state !== 'playing') return;
+    if(pointerId !== null) return;
+    pointerId = e.pointerId;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    // if tapping on bow area -> start drag/aim
+    if(dist(px,py, bow.x(), bow.y()) < bow.radius() * 2.0){
+      bow.pulling = true;
+      bow.pullStart = { x: px, y: py };
+      bow.pullPos = { x: px, y: py };
+      bow._smoothed = { x: px, y: py };
+    }
+    canvas.setPointerCapture(e.pointerId);
+    tryStartMusic();
+  });
+  canvas.addEventListener('pointermove', e => {
+    if(pointerId !== e.pointerId) return;
+    if(!bow.pulling) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    bow._smoothed.x = lerp(bow._smoothed.x, px, 0.3);
+    bow._smoothed.y = lerp(bow._smoothed.y, py, 0.3);
+    bow.pullPos = { x: bow._smoothed.x, y: bow._smoothed.y };
+
+    // update aimAngle from pull direction
+    const dx = bow.pullStart.x - bow.pullPos.x, dy = bow.pullStart.y - bow.pullPos.y;
+    aimAngle = Math.atan2(dy, dx);
+  });
+  function releaseShot(){
+    if(!bow.pulling) return;
+    const dx = bow.pullStart.x - bow.pullPos.x, dy = bow.pullStart.y - bow.pullPos.y;
+    const maxPull = bow.radius() * 1.6;
+    const pullMag = clamp(Math.hypot(dx,dy), 0, maxPull);
+    const nx = dx / (pullMag || 1), ny = dy / (pullMag || 1);
+    const powerVec = { x: nx * pullMag, y: ny * pullMag };
+    fire(powerVec);
+    bow.pulling = false;
+  }
+  canvas.addEventListener('pointerup', e => { if(pointerId !== e.pointerId) return; releaseShot(); pointerId = null; showTrajectory = false; });
+  canvas.addEventListener('pointercancel', e => { if(pointerId !== e.pointerId) return; bow.pulling = false; pointerId = null; showTrajectory = false; });
+
+  // Aim button logic (up/down continuous while held, shoot on middle)
+  function updateAimControlsPosition(){
+    // place the aimControls to the LEFT of the bow string with ~20px gap, vertically centered on bow
+    const bx = bow.x(), by = bow.y(), r = bow.radius();
+
+    // measure aimControls size (fallbacks in case not yet measured)
+    const aw = aimControls.offsetWidth || 56;
+    const ah = aimControls.offsetHeight || (46*3 + 16);
+
+    let left = Math.round(bx - r - 20 - aw); // left side of controls
+    if(left < 8) left = 8;
+    let top = Math.round(by - (ah / 2));
+    top = clamp(top, 40, window.innerHeight - ah - 20);
+
+    aimControls.style.left = left + 'px';
+    aimControls.style.top = top + 'px';
+  }
+  updateAimControlsPosition();
+
+  function aimStep(dir){
+    aimAngle += AIM_STEP * dir;
+    const maxDown = Math.PI * 0.45, maxUp = -Math.PI * 0.45;
+    aimAngle = clamp(aimAngle, maxUp, maxDown);
+  }
+
+  function startAimInterval(dir){
+    clearAimInterval();
+    aimStep(dir);
+    aimInterval = setInterval(()=> aimStep(dir), 120);
+  }
+  function clearAimInterval(){ if(aimInterval){ clearInterval(aimInterval); aimInterval = null; } }
+
+  aimUp.addEventListener('pointerdown', (e)=>{ e.preventDefault(); if(world.state!=='playing') return; showTrajectory = true; startAimInterval(-1); });
+  aimUp.addEventListener('pointerup', clearAimInterval); aimUp.addEventListener('pointercancel', clearAimInterval);
+  aimDown.addEventListener('pointerdown', (e)=>{ e.preventDefault(); if(world.state!=='playing') return; showTrajectory = true; startAimInterval(1); });
+  aimDown.addEventListener('pointerup', clearAimInterval); aimDown.addEventListener('pointercancel', clearAimInterval);
+
+  aimShoot.addEventListener('click', (e)=>{ e.preventDefault(); if(world.state!=='playing') return; showTrajectory = true; shootFromAngle(aimAngle, 1.0); });
+
+  // Main loop
+  let last = performance.now();
+  function loop(now){
+    const dt = Math.min(32, now - last);
+    last = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Update (collision handling with feedback)
+  function update(dt){
+    if(world.state !== 'playing') return;
+    const slowActive = (active.slowUntil > nowMs());
+    const motionMul = slowActive ? 0.6 : 1.0;
+    const timerMul = slowActive ? 0.6 : 1.0;
+
+    roundElapsed += dt * timerMul;
+    const t = clamp(1 - (roundElapsed / roundTime), 0, 1);
+    progressBar.style.transform = `scaleY(${t})`;
+    if(t === 0){ endRoundDueTo('timeout'); }
+
+    const topBound = H()*0.12, bottomBound = H()*0.72, leftBound = 0, rightBound = W();
+    for(const a of world.arrows){
+      if(!a.alive) continue;
+      a.x += a.vx * (dt/1000) * motionMul;
+      a.y += a.vy * (dt/1000) * motionMul;
+      a.vy += 0.35 * (dt/1000) * (1 + level*0.06) * motionMul;
+      if(a.y < topBound && a.bounces > 0){
+        a.y = topBound + (topBound - a.y);
+        a.vy *= -0.85; a.vx *= 0.98; a.bounces--; playRicochet();
+      } else if(a.y > bottomBound && a.bounces > 0){
+        a.y = bottomBound - (a.y - bottomBound);
+        a.vy *= -0.85; a.vx *= 0.98; a.bounces--; playRicochet();
+      }
+      a.angle = Math.atan2(a.vy, a.vx);
+      if(a.x < -200 || a.x > W()+200 || a.y < -220 || a.y > H()+220) a.alive = false;
+    }
+
+    const noFlyR = 100;
+    const bx = bow.x(), by = bow.y();
+    const updateBalloon = (b) => {
+      if(!b.alive) return;
+      b.x += b.vx * (dt/1000) * motionMul;
+      b.y += b.vy * (dt/1000) * motionMul;
+      const ttime = performance.now()/1000;
+      b.x += Math.sin(ttime * b.swayFreqX + b.phase) * (b.swayAmpX * 0.02) * motionMul;
+      b.y += Math.cos(ttime * b.swayFreqY + b.phase) * (b.swayAmpY * 0.02) * motionMul;
+
+      if(b.x - b.r < leftBound){ b.x = leftBound + b.r; b.vx *= -1; }
+      if(b.x + b.r > rightBound){ b.x = rightBound - b.r; b.vx *= -1; }
+      if(b.y - b.r < topBound){ b.y = topBound + b.r; b.vy *= -1; }
+      if(b.y + b.r > bottomBound){ b.y = bottomBound - b.r; b.vy *= -1; }
+
+      const d = dist(b.x, b.y, bx, by);
+      if(d < noFlyR + b.r){
+        const nx = (b.x - bx) / (d || 1), ny = (b.y - by) / (d || 1);
+        const targetD = noFlyR + b.r;
+        b.x = bx + nx * targetD; b.y = by + ny * targetD;
+        const dot = b.vx*nx + b.vy*ny;
+        b.vx = b.vx - 2*dot*nx; b.vy = b.vy - 2*dot*ny;
+      }
+    };
+
+    for(const t of world.targets) updateBalloon(t);
+    for(const p of world.powerups) updateBalloon(p);
+    handleBalloonCollisions(world.targets);
+    handleBalloonCollisions(world.powerups);
+
+    // collisions: arrows -> targets and arrows -> powerups
+    for(const a of world.arrows){
+      if(!a.alive) continue;
+      const tipX = a.x + Math.cos(a.angle) * a.len, tipY = a.y + Math.sin(a.angle) * a.len;
+
+      // check targets first
+      for(const t of world.targets){
+        if(!t.alive) continue;
+        if(dist(tipX, tipY, t.x, t.y) <= t.r){
+          a.alive = false; t.alive = false;
+          if(t.value === currentQ.answer){
+            const timeBonus = Math.floor((1 - (roundElapsed / roundTime)) * 10);
+            let gained = 10 + clamp(timeBonus, 0, 10);
+            if(active.doubleUntil > nowMs()) gained *= 2;
+            score += gained;
+            ((window.__ArcherySFX && window.__ArcherySFX.playPop) ? window.__ArcherySFX.playPop() : ((window.__ArcherySFX && window.__ArcherySFX.playPop) ? window.__ArcherySFX.playPop() : safePlay(hitSound)));
+            spawnBurst(t.x, t.y);
+            showFeedback('Right! (හරි)', '#16a34a'); // success popup
+            roundActive = false;
+            nextRound();
+          } else {
+            ((window.__ArcherySFX && window.__ArcherySFX.playBounce) ? window.__ArcherySFX.playBounce() : ((window.__ArcherySFX && window.__ArcherySFX.playBounce) ? window.__ArcherySFX.playBounce() : safePlay(missSound)));
+            spawnBurst(t.x, t.y);
+            showFeedback('Wrong! (වැරදි)', '#ef4444'); // wrong popup
+            loseLife();
+          }
+          break;
+        }
+      }
+      if(!a.alive) continue;
+
+      // check powerups
+      for(const p of world.powerups){
+        if(!p.alive) continue;
+        if(dist(tipX, tipY, p.x, p.y) <= p.r){
+          a.alive = false; p.alive = false;
+          if(p.value === 'B'){
+            let bonus = 25;
+            if(active.doubleUntil > nowMs()) bonus *= 2;
+            score += bonus;
+            ((window.__ArcherySFX && window.__ArcherySFX.playPop) ? window.__ArcherySFX.playPop() : ((window.__ArcherySFX && window.__ArcherySFX.playPop) ? window.__ArcherySFX.playPop() : safePlay(hitSound)));
+            spawnBurst(p.x, p.y);
+            showFeedback('+Bonus', '#f97316');
+          } else {
+            applyPower(p.value); // p.value is the type letter
+            spawnBurst(p.x, p.y);
+            ((window.__ArcherySFX && window.__ArcherySFX.playPop) ? window.__ArcherySFX.playPop() : ((window.__ArcherySFX && window.__ArcherySFX.playPop) ? window.__ArcherySFX.playPop() : safePlay(hitSound)));
+            showFeedback(POWER_NAMES[p.value] || 'Power', '#f59e0b');
+          }
+          break;
+        }
+      }
+    }
+
+    // particles
+    for(const p of world.particles){ p.x += p.vx * (dt/1000) * motionMul; p.y += p.vy * (dt/1000) * motionMul; p.life -= 0.02 * (dt/16.7); }
+
+    // cleanup arrays
+    world.arrows = world.arrows.filter(a => a.alive);
+    world.targets = world.targets.filter(t => t.alive);
+    world.powerups = world.powerups.filter(p => p.alive);
+    world.particles = world.particles.filter(p => p.life > 0);
+
+    // round checks
+    if(world.targets.length === 0 && roundActive){ roundActive = false; nextRound(); }
+    if(roundActive && arrowsLeft === 0 && world.arrows.length === 0) endRoundDueTo('out_of_arrows');
+
+    // update HUD & scoreboard
+    updateScoreboard();
+    refreshPUHud();
+    updateAimControlsPosition();
+  }
+
+  // Drawing
+  function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawDetailedBackground();
+    for(const p of world.powerups) drawPowerup(p);
+    for(const t of world.targets) drawBalloon(t);
+    for(const a of world.arrows) drawArrow(a);
+    for(const p of world.particles) drawParticle(p);
+    drawBow();
+  }
+
+  // Background and draw helpers (same as earlier)
+  function drawDetailedBackground(){
+    const w = canvas.width, h = canvas.height;
+    let g = ctx.createLinearGradient(0,0,0,h);
+    if(level === 5){ g.addColorStop(0, '#021022'); g.addColorStop(1, '#061226'); }
+    else if(level >= 3){ g.addColorStop(0, '#ffd89b'); g.addColorStop(1, '#19547b'); }
+    else { g.addColorStop(0, '#a0e9ff'); g.addColorStop(1, '#7ec8ff'); }
+    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+    ctx.fillStyle = 'rgba(20,40,20,0.08)'; ctx.fillRect(0, h*0.78, w, h*0.22);
+    ctx.save();
+    if(level >= 4){ ctx.fillStyle = '#0c2340'; ctx.beginPath(); ctx.moveTo(0,h*0.75); ctx.quadraticCurveTo(w*0.15, h*0.58, w*0.3, h*0.74); ctx.quadraticCurveTo(w*0.45, h*0.66, w*0.6, h*0.76); ctx.quadraticCurveTo(w*0.78, h*0.70, w, h*0.76); ctx.lineTo(w, h); ctx.lineTo(0,h); ctx.closePath(); ctx.fill(); }
+    else if(level === 3){ ctx.fillStyle = '#c2965a'; ctx.beginPath(); ctx.moveTo(0,h*0.78); ctx.quadraticCurveTo(w*0.25, h*0.62, w*0.5, h*0.78); ctx.quadraticCurveTo(w*0.72, h*0.70, w, h*0.78); ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath(); ctx.fill(); }
+    else { ctx.fillStyle = '#0f3b20'; ctx.beginPath(); ctx.moveTo(0,h*0.78); ctx.quadraticCurveTo(w*0.18, h*0.66, w*0.38, h*0.78); ctx.quadraticCurveTo(w*0.6, h*0.70, w*0.86, h*0.78); ctx.lineTo(w,h); ctx.lineTo(0,h); ctx.closePath(); ctx.fill(); }
+    if(level <= 2){ ctx.fillStyle = '#072a12'; for(let i=0;i<8;i++){ const tx = (i/7)*w*0.6 + 10; const base = h*0.74 - (i%2?20:0); drawTree(tx, base, 18 + (i%3)*6); } }
+    else if(level === 3){ ctx.fillStyle = '#5b3a1a'; for(let i=0;i<6;i++){ const tx = (i/5)*w*0.6 + w*0.25; const base = h*0.76 - (i%2?12:0); drawDune(tx, base, 30 + (i%3)*10); } }
+    else { ctx.fillStyle = '#072036'; for(let i=0;i<5;i++){ const tx = w*0.15 + i*(w*0.15); const base = h*0.74 - (i%2?10:0); ctx.beginPath(); ctx.moveTo(tx, base); ctx.lineTo(tx+40, base-70); ctx.lineTo(tx+90, base); ctx.closePath(); ctx.fill(); } }
+    ctx.restore();
+  }
+  function drawTree(x,y,scale){ ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - scale*0.6, y + scale*0.25); ctx.lineTo(x - scale*1.2, y + scale*1.1); ctx.lineTo(x + scale*1.2, y + scale*1.1); ctx.lineTo(x + scale*0.6, y + scale*0.25); ctx.closePath(); ctx.fill(); ctx.fillRect(x-3, y+scale*1.1, 6, 14); }
+  function drawDune(x,y,scale){ ctx.beginPath(); ctx.moveTo(x-scale, y); ctx.quadraticCurveTo(x, y - scale*0.9, x+scale, y); ctx.lineTo(x+scale, y+30); ctx.lineTo(x-scale, y+30); ctx.closePath(); ctx.fill(); }
+
+  // Bow visuals: resting arrow and (when enabled) trajectory using aimAngle
+  function drawBow(){
+    const bx = bow.x(), by = bow.y(), r = bow.radius();
+    ctx.save(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx, by, r*1.8, 0, Math.PI*2); ctx.fill(); ctx.restore();
+
+    ctx.save(); ctx.lineWidth = 8; ctx.strokeStyle = '#c08a28'; ctx.beginPath(); ctx.arc(bx, by, r, Math.PI/2, -Math.PI/2, true); ctx.stroke();
+    ctx.lineWidth = 12; ctx.strokeStyle = '#8b5a2b'; ctx.beginPath(); ctx.moveTo(bx, by - 18); ctx.lineTo(bx, by + 18); ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#eee'; ctx.beginPath();
+    const topY = by - r, botY = by + r;
+    if(bow.pulling){ ctx.moveTo(bx, topY); ctx.quadraticCurveTo(bow.pullPos.x, bow.pullPos.y, bx, botY); } else { ctx.moveTo(bx, topY); ctx.lineTo(bx, botY); }
+    ctx.stroke(); ctx.restore();
+
+    // If user has enabled trajectory using buttons, show dotted predicted path even when not pulling
+    if(!bow.pulling && showTrajectory){
+      const len = Math.max(40, Math.min(120, r*0.95));
+      const powerVec = { x: Math.cos(aimAngle) * len, y: Math.sin(aimAngle) * len };
+      drawTrajectory(powerVec);
+    }
+
+    if(!bow.pulling){
+      // draw arrow rotated by aimAngle
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(aimAngle);
+      drawArrowShape(0,0, Math.max(60, Math.min(110, r*0.95)));
+      ctx.restore();
+    } else {
+      // pulling: draw pulled arrow & trajectory
+      const dx = bow.pullStart.x - bow.pullPos.x, dy = bow.pullStart.y - bow.pullPos.y;
+      const angle = Math.atan2(dy, dx); const len = Math.max(40, Math.min(120, r*1.1)); const powerVec = { x: dx, y: dy };
+      drawTrajectory(powerVec);
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(angle); drawArrowShape(0,0,len); ctx.restore();
+      aimAngle = angle;
+    }
+  }
+
+  function drawTrajectory(powerVec){
+    const dt = 0.016;
+    let x = bow.x(), y = bow.y();
+    let vx = powerVec.x * 1.2 * (1 + level*0.08), vy = powerVec.y * 1.2 * (1 + level*0.08);
+    const topBound = H()*0.12, bottomBound = H()*0.72;
+    ctx.save(); ctx.strokeStyle = 'rgba(20,20,20,0.9)'; ctx.setLineDash([6,6]); ctx.beginPath(); ctx.moveTo(x,y);
+    let reflected = false;
+    for(let i=0;i<120;i++){
+      x += vx * dt * 60; y += vy * dt * 60; vy += 0.35 * dt * (1 + level*0.06);
+      if(!reflected && (y < topBound || y > bottomBound)){ if(y < topBound) y = topBound + (topBound - y);
+  else y = bottomBound - (y - bottomBound);
+  vy *= -0.85; vx *= 0.98; reflected = true; }
+      ctx.lineTo(x,y); if(x > W() || y > H() || y < 0) break;
+    }
+    ctx.stroke(); ctx.setLineDash([]); ctx.restore();
+  }
+
+  function drawArrow(a){ ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(a.angle); drawArrowShape(0,0,a.len); ctx.restore(); }
+  function drawArrowShape(x,y,len){ const shaft = len*0.85; ctx.strokeStyle = '#dcdcdc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+shaft,y); ctx.stroke(); ctx.fillStyle = '#bbbbbb'; ctx.beginPath(); ctx.moveTo(x+shaft,y); ctx.lineTo(x+len,y-5); ctx.lineTo(x+len,y+5); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#6aa9ff'; ctx.beginPath(); ctx.moveTo(x+10,y); ctx.lineTo(x-8,y-6); ctx.lineTo(x-8,y+6); ctx.closePath(); ctx.fill(); }
+
+  function drawBalloon(b){ ctx.save(); const bob = 1 + Math.sin(performance.now()/600 + b.phase) * 0.02; const rx = b.r * 0.9 * bob, ry = b.r * bob; const g = ctx.createRadialGradient(b.x - b.r*0.3, b.y - b.r*0.5, b.r*0.2, b.x, b.y, b.r); g.addColorStop(0, 'rgba(255,255,255,0.98)'); g.addColorStop(1, hexToRgba(b.color, 0.95)); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(b.x, b.y, rx, ry, 0, 0, Math.PI*2); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.stroke(); ctx.fillStyle = hexToRgba(b.color, 0.95); ctx.beginPath(); ctx.moveTo(b.x-6, b.y + ry*0.95); ctx.lineTo(b.x+6, b.y + ry*0.95); ctx.lineTo(b.x, b.y + ry*1.1); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(b.x, b.y + ry*1.1); ctx.quadraticCurveTo(b.x + b.r*0.3, b.y + b.r*1.6, b.x + b.r*0.1, b.y + b.r*2.1); ctx.stroke(); ctx.fillStyle = '#0f1530'; ctx.font = `bold ${Math.floor(b.r*0.9)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.value, b.x, b.y); ctx.restore(); }
+  function drawPowerup(p){ ctx.save(); const bob = 1 + Math.sin(performance.now()/600 + p.phase) * 0.02; const rx = p.r * 0.9 * bob, ry = p.r * bob; const g = ctx.createRadialGradient(p.x - p.r*0.3, p.y - p.r*0.5, p.r*0.2, p.x, p.y, p.r); g.addColorStop(0, 'rgba(255,255,255,0.98)'); g.addColorStop(1, hexToRgba(p.color, 0.95)); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI*2); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.stroke(); ctx.fillStyle = hexToRgba(p.color, 0.95); ctx.beginPath(); ctx.moveTo(p.x-6, p.y + ry*0.95); ctx.lineTo(p.x+6, p.y + ry*0.95); ctx.lineTo(p.x, p.y + ry*1.1); ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(p.x, p.y + ry*1.1); ctx.quadraticCurveTo(p.x + p.r*0.3, p.y + p.r*1.6, p.x + p.r*0.1, p.y + p.r*2.1); ctx.stroke(); ctx.fillStyle = '#0f1530'; ctx.font = `bold ${Math.floor(p.r*0.8)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const label = p.label || '?'; ctx.fillText(label, p.x, p.y); ctx.restore(); }
+  function drawParticle(p){ ctx.save(); ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI*2); ctx.fill(); ctx.restore(); }
+
+  // helpers
+  function hexToRgba(hex, a){ const c = hex.replace('#',''); const bigint = parseInt(c.length===3 ? c.split('').map(ch=>ch+ch).join('') : c, 16); const r = (bigint>>16)&255, g = (bigint>>8)&255, b = bigint&255; return `rgba(${r},${g},${b},${a})`; }
+
+  // collision / physics helpers
+  function handleBalloonCollisions(arr){ for(let i=0;i<arr.length;i++){ for(let j=i+1;j<arr.length;j++){ const A = arr[i], B = arr[j]; if(!A.alive || !B.alive) continue; const dx = B.x - A.x, dy = B.y - A.y; const d = Math.hypot(dx,dy), minD = A.r + B.r; if(d>0 && d < minD){ const overlap = (minD - d) * 0.5; const nx = dx/d, ny = dy/d; A.x -= nx*overlap; A.y -= ny*overlap; B.x += nx*overlap; B.y += ny*overlap; const avn = A.vx*nx + A.vy*ny, bvn = B.vx*nx + B.vy*ny; const avt = -A.vx*ny + A.vy*nx, bvt = -B.vx*ny + B.vy*nx; const avn2 = bvn, bvn2 = avn; A.vx = avn2*nx - avt*ny; A.vy = avn2*ny + avt*nx; B.vx = bvn2*nx - bvt*ny; B.vy = bvn2*ny + bvt*nx; }}} }
+  function separateOverlaps(arr){ let changed = true, safety = 0; while(changed && safety < 20){ changed = false; safety++; for(let i=0;i<arr.length;i++){ for(let j=i+1;j<arr.length;j++){ const A = arr[i], B = arr[j]; const dx = B.x - A.x, dy = B.y - A.y; const d = Math.hypot(dx,dy), minD = A.r + B.r + 4; if(d>0 && d < minD){ const nx = dx/d, ny = dy/d; const push = (minD - d)/2; A.x -= nx*push; A.y -= ny*push; B.x += nx*push; B.y += ny*push; changed = true; }}} } }
+
+  // Lives & leaderboard & game over
+  function loseLife(){ if(active.shield > 0){ active.shield = Math.max(0, active.shield - 1); refreshPUHud(); return; } lives -= 1; updateScoreboard(); if(lives <= 0) gameOver(); }
+  function qualifiesForLeaderboard(s, board){ if(board.length < MAX_LB) return true; const minScore = board[board.length-1]?.score ?? -Infinity; return s > minScore; }
+  function addScoreToLeaderboard(name, s){ const entry = { name: (name || 'Player').trim().slice(0,24) || 'Player', score: s, at: new Date().toISOString() }; fullLeaderboard.push(entry); fullLeaderboard.sort((a,b)=> b.score - a.score || new Date(a.at) - new Date(b.at)); if(fullLeaderboard.length > MAX_LB) fullLeaderboard.length = MAX_LB; saveFullLeaderboard(fullLeaderboard); }
+  function renderCompactLeaderboard(){ if(!fullLeaderboard.length){ leaderboardEl.innerHTML = ''; return; } const items = fullLeaderboard.map((it, idx)=>{ const d = new Date(it.at); const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); return `<li><b>#${idx+1} — ${escapeHtml(it.name)}</b> — <span>${it.score}</span> <small style="opacity:.75">(${dateStr})</small></li>`; }).join(''); leaderboardEl.innerHTML = `<h3>Top 10</h3><ol>${items}</ol>`; }
+  function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c])); }
+  function openFullBoard(){ renderBoardTable(); boardModal.style.display = 'flex'; }
+  function closeFullBoard(){ boardModal.style.display = 'none'; }
+  function renderBoardTable(){ const rows = fullLeaderboard.map((it,i)=>{ const d = new Date(it.at); return `<tr><td>#${i+1}</td><td>${escapeHtml(it.name)}</td><td>${it.score}</td><td>${d.toLocaleString()}</td></tr>`; }).join('') || `<tr><td colspan="4" style="text-align:center;padding:16px;">No scores yet. Play a game!</td></tr>`; boardTableBody.innerHTML = rows; }
+
+  function gameOver(){ world.state = 'over'; finalScoreEl.textContent = score; if(score > high){ high = score; localStorage.setItem('archery_maths_high', high); } progressBar.style.transform = 'scaleY(1)'; active.multiUntil = active.slowUntil = active.doubleUntil = 0; active.shield = 0; if(qualifiesForLeaderboard(score, fullLeaderboard)) showNamePrompt(); else { renderCompactLeaderboard(); restartScreen.classList.add('show'); pausedOverlay.classList.remove('show'); world.state='over'; } }
+  function showNamePrompt(){ playerNameInput.value = localStorage.getItem('archery_maths_last_name') || ''; namePrompt.classList.add('show'); playerNameInput.focus(); }
+  saveNameBtn.addEventListener('click', ()=>{ const name = playerNameInput.value.trim() || 'Player'; localStorage.setItem('archery_maths_last_name', name); addScoreToLeaderboard(name, score); namePrompt.classList.remove('show'); renderCompactLeaderboard(); restartScreen.classList.add('show'); });
+  skipNameBtn.addEventListener('click', ()=>{ addScoreToLeaderboard('Player', score); namePrompt.classList.remove('show'); renderCompactLeaderboard(); restartScreen.classList.add('show'); });
+
+  // Reset game
+  function resetGame(){ score = 0; lives = MAX_LIVES; arrowsLeft = Infinity; active.multiUntil = 0; active.slowUntil = 0; active.doubleUntil = 0; active.shield = 0; world.arrows.length = 0; world.targets.length = 0; world.powerups.length = 0; world.particles.length = 0; progressBar.style.transform = 'scaleY(1)'; updateScoreboard(); refreshPUHud(); }
+
+  // UI wiring
+  document.querySelectorAll('[data-level]').forEach(btn => btn.addEventListener('click', ()=> startGame(+btn.dataset.level)));
+  document.getElementById('btnRestart').addEventListener('click', ()=>{ restartScreen.classList.remove('show'); startGame(level); });
+  document.getElementById('btnLevels').addEventListener('click', ()=>{ restartScreen.classList.remove('show'); showLevels(); });
+  document.getElementById('openBoardFromLevels').addEventListener('click', openFullBoard);
+  document.getElementById('openBoardFromOver').addEventListener('click', openFullBoard);
+  document.getElementById('closeBoardBtn').addEventListener('click', closeFullBoard);
+  document.getElementById('resetBoardBtn').addEventListener('click', ()=>{ if(confirm('Clear all leaderboard entries on this device?')){ fullLeaderboard=[]; saveFullLeaderboard(fullLeaderboard); renderBoardTable(); renderCompactLeaderboard(); } });
+
+  // Make viewBoardBtn open leaderboard (user requested)
+  viewBoardBtn.addEventListener('click', (e) => { e.stopPropagation(); openFullBoard(); });
+
+  function showLevels(){ loadingScreen.style.display = 'none'; levelSelect.classList.add('show'); }
+  function startGame(sel){ level = sel; resetGame(); levelSelect.classList.remove('show'); restartScreen.classList.remove('show'); namePrompt.classList.remove('show'); world.state = 'playing'; pausedOverlay.classList.remove('show'); startRound(); }
+
+  // Loading UI — attach startButton now
+  (function initLoading(){
+    let progress = 0;
+    const id = setInterval(()=>{
+      progress = Math.min(100, progress + Math.random()*10 + 5);
+      loadingProgressBar.style.width = progress + '%';
+      if(progress >= 100) clearInterval(id);
+    }, 160);
+
+    const startBtn = document.getElementById('startButton');
+    if(startBtn){
+      startBtn.addEventListener('click', ()=> { showLevels(); tryStartMusic(); });
+    } else {
+      console.warn('Start button not found at initLoading() — DOM issue.');
+    }
+  })();
+
+  // music toggle
+  let musicWanted = (localStorage.getItem('archery_maths_music') ?? '1') === '1';
+  function updateMusicUI(){ if(typeof musicToggle !== 'undefined' && musicToggle) musicToggle.textContent = musicWanted ? '🔊' : '🔈'; }
+  function tryStartMusic(){
+    if(!musicWanted) return;
+    try{
+      if(typeof bgMusic !== 'undefined' && bgMusic){
+        // attempt to play background music; ignore promise rejection
+        const p = bgMusic.play && bgMusic.play();
+        if(p && typeof p.then === 'function') p.catch(()=>{});
+      }
+    }catch(e){}
+  }
+  updateMusicUI();
+  if(typeof musicToggle !== 'undefined' && musicToggle) musicToggle.addEventListener('click', ()=>{ musicWanted = !musicWanted; localStorage.setItem('archery_maths_music', musicWanted ? '1' : '0'); if(!musicWanted){ try{ if(typeof bgMusic !== 'undefined' && bgMusic) bgMusic.pause(); }catch(e){} } else { tryStartMusic(); } updateMusicUI(); });
+
+  // (legacy) Attempt to unlock any existing <audio> elements on first user gesture
+  function tryUnlockLegacyAudioElements(){
+    try{
+      const sounds = [
+        window.hitSound || document.getElementById('hitSound'),
+        window.missSound || document.getElementById('missSound'),
+        window.ricochetSound || document.getElementById('ricochetSound'),
+        window.shootSound || document.getElementById('shootSound'),
+        document.getElementById('bgMusic')
+      ];
+      sounds.forEach(a => {
+        try{
+          if(!a) return;
+          a.muted = true;
+          const p = a.play && a.play();
+          if(p && typeof p.then === 'function'){
+            p.then(()=>{ a.pause(); a.muted = false; a.currentTime = 0; }).catch(()=>{});
+          }else{
+            a.pause(); a.muted = false; a.currentTime = 0;
+          }
+        }catch(e){}
+      });
+    }catch(e){}
+  }
+  // register event once
+  document.removeEventListener('pointerdown', tryUnlockLegacyAudioElements);
+  document.removeEventListener('click', tryUnlockLegacyAudioElements);
+  document.addEventListener('pointerdown', tryUnlockLegacyAudioElements);
+  document.addEventListener('click', tryUnlockLegacyAudioElements);
+function playRicochet(){ if(window.__ArcherySFX && window.__ArcherySFX.playBounce){ window.__ArcherySFX.playBounce(); } else { ricochetSound.volume = 0.6; ((window.__ArcherySFX && window.__ArcherySFX.playBounce) ? window.__ArcherySFX.playBounce() : safePlay(ricochetSound)); } }
+
+  // pause/resume
+  function setPaused(p){ if(world.state === 'over' || world.state === 'menu') return; if(p){ world.state = 'paused'; pausedOverlay.classList.add('show'); pauseToggle.textContent = '▶️'; } else { world.state = 'playing'; pausedOverlay.classList.remove('show'); pauseToggle.textContent = '⏸️'; } }
+  pauseToggle.addEventListener('click', ()=> setPaused(world.state !== 'paused'));
+  window.addEventListener('keydown', e => { if(e.key.toLowerCase() === 'p') setPaused(world.state !== 'paused'); });
+
+  // resume when user clicks/taps anywhere on the page while paused
+  document.addEventListener('pointerdown', (e) => {
+    if(world.state === 'paused'){
+      setPaused(false);
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, { capture: true, passive: false });
+
+  function checkOrientation(){ const warn = document.getElementById('orientationWarning'); const isPortrait = H() > W(); warn.style.display = isPortrait ? 'flex' : 'none'; }
+  checkOrientation();
+
+  // Power-up logic & UI
+  function applyPower(type){
+    const tNow = nowMs();
+    if(type === 'M'){ active.multiUntil = Math.max(active.multiUntil, tNow) + 6000; }
+    else if(type === 'S'){ active.slowUntil = Math.max(active.slowUntil, tNow) + 8000; }
+    else if(type === 'D'){ active.doubleUntil = Math.max(active.doubleUntil, tNow) + 10000; }
+    else if(type === 'H'){ active.shield = Math.min(9, active.shield + 1); }
+    else if(type === 'L'){ if(lives < MAX_LIVES){ lives += 1; updateScoreboard(); } }
+    refreshPUHud();
+    showFeedback(POWER_NAMES[type] || 'Power', '#f59e0b');
+  }
+
+  function refreshPUHud(){
+    if(active.multiUntil > nowMs()){
+      puMulti.style.display = ''; const pct = clamp((active.multiUntil - nowMs())/6000, 0, 1) * 100;
+      puMulti.querySelector('.pu-fill').style.width = pct + '%';
+    } else puMulti.style.display = 'none';
+
+    if(active.slowUntil > nowMs()){
+      puSlow.style.display = ''; const pct = clamp((active.slowUntil - nowMs())/8000, 0, 1) * 100;
+      puSlow.querySelector('.pu-fill').style.width = pct + '%';
+    } else puSlow.style.display = 'none';
+
+    if(active.doubleUntil > nowMs()){
+      puX2.style.display = ''; const pct = clamp((active.doubleUntil - nowMs())/10000, 0, 1) * 100;
+      puX2.querySelector('.pu-fill').style.width = pct + '%';
+    } else puX2.style.display = 'none';
+
+    puShieldCount.textContent = String(active.shield);
+  }
+
+  // resize & listeners
+  function resize(){ canvas.width = W(); canvas.height = H(); checkOrientation(); updateAimControlsPosition(); }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', resize);
+  resize();
+
+  // Start loop
+  requestAnimationFrame(loop);
+
+  // set menu state
+  world.state = 'menu';
+  updateScoreboard();
+  renderCompactLeaderboard();
+
+  // expose quick functions
+  document.getElementById('openBoardFromLevels').addEventListener('click', openFullBoard);
+  document.getElementById('openBoardFromOver').addEventListener('click', openFullBoard);
+
+}); // end DOMContentLoaded
+function unlockAudio(){ 
+  try{
+    if(window.__ArcherySFX && window.__ArcherySFX.unlockAudio){
+      try{ window.__ArcherySFX.unlockAudio(); }catch(e){}
+    }
+    /* try to briefly play & pause existing audio elements to unlock browsers' autoplay policy */
+    const sounds = [window.hitSound || document.getElementById('hitSound'), window.missSound || document.getElementById('missSound'), document.getElementById('ricochetSound'), document.getElementById('shootSound'), document.getElementById('bgMusic')];
+    sounds.forEach(a => {
+      try{
+        if(!a) return;
+        a.muted = true;
+        const p = a.play();
+        if(p && typeof p.then === 'function'){
+          p.then(()=>{ a.pause(); a.muted = false; a.currentTime = 0; }).catch(()=>{});
+        }else{
+          a.pause(); a.muted = false; a.currentTime = 0;
+        }
+      }catch(e){}
+    });
+  }catch(e){}
+  document.removeEventListener('pointerdown', unlockAudio);
+  document.removeEventListener('click', unlockAudio);
+}document.addEventListener('pointerdown', unlockAudio);
+document.addEventListener('click', unlockAudio);
+
+</script>
+
+</body>
+</html>
